@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Soup — Inventory Control Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+  :root{
+    --base:#14181D; --panel:#1B2027; --panel2:#20262E; --border:#2B323C; --borderLt:#394152;
+    --text:#EDEAE1; --mut:#8A9099; --faint:#5C636D;
+    --amber:#E8A33D; --amberDim:#7A5A26; --teal:#4FB3A0; --tealDim:#255246;
+    --red:#D2544A; --redDim:#5E2A25; --blue:#5B8FBF;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--base);color:var(--text);font-family:'Inter',sans-serif;}
+  #app{max-width:1280px;margin:0 auto;padding:28px 20px 60px;}
+  input,select,button{font-family:'Inter',sans-serif;outline:none;}
+  input[type=number],input[type=text],.mono{font-family:'IBM Plex Mono',monospace;}
+  input:focus,select:focus{box-shadow:0 0 0 2px rgba(232,163,61,.35);border-color:var(--amber) !important;}
+  ::-webkit-scrollbar{height:8px;width:8px;}
+  ::-webkit-scrollbar-thumb{background:var(--borderLt);border-radius:4px;}
+  ::-webkit-scrollbar-track{background:transparent;}
+  button{cursor:pointer;}
+  table{border-collapse:collapse;width:100%;}
+  th{text-align:left;font-size:10.5px;letter-spacing:.03em;text-transform:uppercase;color:var(--mut);
+     padding:9px 10px;border-bottom:1px solid var(--border);white-space:nowrap;background:var(--panel2);}
+  td{padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:middle;font-size:12.5px;}
+  .tbl-in{background:transparent;border:1px solid transparent;border-radius:4px;color:var(--text);
+          padding:4px 6px;width:100%;font-size:12px;}
+  .tbl-in:hover{border-color:var(--borderLt);}
+  .chip{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:8px 12px;}
+  .chip-label{font-size:10px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px;}
+  .input-std{background:var(--panel2);border:1px solid var(--borderLt);border-radius:6px;color:var(--text);
+             padding:7px 9px;font-size:12.5px;}
+  .ghost-btn{display:inline-flex;align-items:center;gap:6px;background:transparent;border:1px solid var(--borderLt);
+             color:var(--mut);border-radius:6px;padding:6px 11px;font-size:12px;}
+  .section-title{font-family:'Oswald',sans-serif;font-size:18px;font-weight:600;text-transform:uppercase;letter-spacing:.02em;}
+  .section-eyebrow{font-size:12px;color:var(--mut);margin-left:10px;}
+  .kpi-card{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:13px 14px;}
+  .kpi-label{display:flex;align-items:center;gap:6px;color:var(--mut);font-size:11px;text-transform:uppercase;
+             letter-spacing:.04em;margin-bottom:8px;}
+  .kpi-value{font-family:'Oswald',sans-serif;font-size:22px;font-weight:600;}
+  .status-dot{display:inline-block;width:8px;height:8px;border-radius:50%;}
+  .abc-card{background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:14px;}
+  .alert-row{display:flex;align-items:center;gap:12px;background:var(--panel2);border:1px solid var(--border);
+             border-radius:6px;padding:9px 12px;flex-wrap:wrap;}
+  .mini-stat{text-align:center;min-width:74px;}
+  .mini-stat .lbl{font-size:10px;color:var(--mut);text-transform:uppercase;letter-spacing:.03em;}
+  .mini-stat .val{font-family:'IBM Plex Mono',monospace;font-size:13px;font-weight:600;}
+  .legend-dot{display:flex;align-items:center;gap:6px;}
+  .legend-dot .sw{width:8px;height:8px;border-radius:50%;display:inline-block;}
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+/* ---------- palette ---------- */
+const C = {
+  base:"#14181D", panel:"#1B2027", panel2:"#20262E", border:"#2B323C", borderLt:"#394152",
+  text:"#EDEAE1", mut:"#8A9099", faint:"#5C636D",
+  amber:"#E8A33D", amberDim:"#7A5A26", teal:"#4FB3A0", tealDim:"#255246",
+  red:"#D2544A", redDim:"#5E2A25", blue:"#5B8FBF",
+};
+
+/* ---------- icons (simple, original geometry) ---------- */
+const ICONS = {
+  alert: `<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polygon points="10,2.5 18,17 2,17"/><line x1="10" y1="8" x2="10" y2="12.5"/><circle cx="10" cy="14.7" r="0.6" fill="currentColor" stroke="none"/></svg>`,
+  boxes: `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="9" width="7" height="7"/><rect x="11" y="9" width="7" height="7"/><rect x="6.5" y="2.5" width="7" height="6"/></svg>`,
+  dollar: `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><line x1="10" y1="2" x2="10" y2="18"/><path d="M14 5.5c0-1.4-1.8-2.5-4-2.5s-4 1.1-4 2.5 1.8 2.2 4 2.5c2.2.3 4 1.1 4 2.5s-1.8 2.5-4 2.5-4-1.1-4-2.5"/></svg>`,
+  trend: `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,15 7.5,9 11,12.5 18,4"/><polyline points="12.5,4 18,4 18,9.5"/></svg>`,
+  gauge: `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 15a7 7 0 0 1 14 0"/><line x1="10" y1="15" x2="13.5" y2="9.5"/><circle cx="10" cy="15" r="1" fill="currentColor" stroke="none"/></svg>`,
+  truck: `<svg viewBox="0 0 22 18" width="17" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="11" height="8"/><path d="M12 7h4l4 3v2h-8z"/><circle cx="5.5" cy="14.5" r="1.7"/><circle cx="16" cy="14.5" r="1.7"/></svg>`,
+  search: `<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="5.5"/><line x1="17" y1="17" x2="13" y2="13"/></svg>`,
+  chevron: `<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4,7 10,13 16,7"/></svg>`,
+  plus: `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="10" r="8"/><line x1="10" y1="6" x2="10" y2="14"/><line x1="6" y1="10" x2="14" y2="10"/></svg>`,
+  trash: `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="5.5" x2="17" y2="5.5"/><path d="M6 5.5V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v1.5"/><path d="M5 5.5 6 17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1l1-11.5"/><line x1="8.3" y1="9" x2="8.3" y2="14"/><line x1="11.7" y1="9" x2="11.7" y2="14"/></svg>`,
+};
+
+/* ---------- stats helper: inverse normal CDF ---------- */
+function inverseNormalCDF(p){
+  const a=[-3.969683028665376e1,2.209460984245205e2,-2.759285104469687e2,1.383577518672690e2,-3.066479806614716e1,2.506628277459239e0];
+  const b=[-5.447609879822406e1,1.615858368580409e2,-1.556989798598866e2,6.680131188771972e1,-1.328068155288572e1];
+  const c=[-7.784894002430293e-3,-3.223964580411365e-1,-2.400758277161838e0,-2.549732539343734e0,4.374664141464968e0,2.938163982698783e0];
+  const d=[7.784695709041462e-3,3.224671290700398e-1,2.445134137142996e0,3.754408661907416e0];
+  const pLow=0.02425, pHigh=1-pLow;
+  if(p<=0) return -5; if(p>=1) return 5;
+  let q,r;
+  if(p<pLow){ q=Math.sqrt(-2*Math.log(p));
+    return (((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1);
+  } else if(p<=pHigh){ q=p-0.5; r=q*q;
+    return (((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q/(((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1);
+  } else { q=Math.sqrt(-2*Math.log(1-p));
+    return -(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1);
+  }
+}
+const fmt=(n,dec=0)=> Number.isFinite(n) ? n.toLocaleString(undefined,{minimumFractionDigits:dec,maximumFractionDigits:dec}) : "—";
+const fmtC=(n)=> Number.isFinite(n) ? "$"+n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}) : "—";
+const uid=()=> Math.random().toString(36).slice(2,9);
+
+/* ---------- default data ---------- */
+function defaultItems(){
+  return [
+    {id:uid(), sku:"FAS-1042", name:"Steel Hex Bolts M8", category:"Fasteners", annualDemand:24000, orderingCost:45, carryingCost:0.05, unitCost:0.18, currentStock:1800, leadTime:7, currentOrderQty:1500, demandStdDev:12},
+    {id:uid(), sku:"BRG-2210", name:"Precision Ball Bearings 6202", category:"Bearings", annualDemand:9600, orderingCost:60, carryingCost:0.65, unitCost:2.40, currentStock:420, leadTime:14, currentOrderQty:800, demandStdDev:8},
+    {id:uid(), sku:"SAF-3305", name:"Cut-Resistant Gloves, L", category:"Safety", annualDemand:14400, orderingCost:35, carryingCost:0.85, unitCost:3.10, currentStock:650, leadTime:10, currentOrderQty:1200, demandStdDev:10},
+    {id:uid(), sku:"HYD-4180", name:"Hydraulic Hose 3/8in (per ft)", category:"Hydraulics", annualDemand:6000, orderingCost:75, carryingCost:1.20, unitCost:4.50, currentStock:180, leadTime:21, currentOrderQty:500, demandStdDev:6},
+    {id:uid(), sku:"ELE-5077", name:"LED Work Light, 20W", category:"Electrical", annualDemand:3600, orderingCost:50, carryingCost:3.40, unitCost:12.80, currentStock:90, leadTime:18, currentOrderQty:300, demandStdDev:4},
+    {id:uid(), sku:"PKG-6120", name:"Wooden Pallets 48x40", category:"Packaging", annualDemand:4800, orderingCost:40, carryingCost:2.10, unitCost:8.20, currentStock:210, leadTime:12, currentOrderQty:400, demandStdDev:5},
+    {id:uid(), sku:"FAS-1055", name:"Stainless Washers M8", category:"Fasteners", annualDemand:30000, orderingCost:45, carryingCost:0.018, unitCost:0.06, currentStock:2200, leadTime:7, currentOrderQty:2000, demandStdDev:15},
+    {id:uid(), sku:"PKG-6144", name:"Industrial Zip Ties 12in", category:"Packaging", annualDemand:18000, orderingCost:38, carryingCost:0.03, unitCost:0.09, currentStock:800, leadTime:9, currentOrderQty:1500, demandStdDev:11},
+  ];
+}
+const FIELD_DEFS = [
+  {key:"sku", label:"SKU", type:"text", w:92},
+  {key:"name", label:"Item", type:"text", w:190},
+  {key:"category", label:"Category", type:"text", w:110},
+  {key:"annualDemand", label:"Ann. demand", type:"number", w:96},
+  {key:"orderingCost", label:"Order cost ($)", type:"number", w:96, step:"0.01"},
+  {key:"carryingCost", label:"Carry $/u/yr", type:"number", w:96, step:"0.001"},
+  {key:"unitCost", label:"Unit cost ($)", type:"number", w:92, step:"0.01"},
+  {key:"leadTime", label:"Lead time (d)", type:"number", w:88},
+  {key:"demandStdDev", label:"Daily sigma demand", type:"number", w:100, step:"0.1"},
+  {key:"currentStock", label:"On hand", type:"number", w:88},
+  {key:"currentOrderQty", label:"Current order qty", type:"number", w:100},
+];
+
+/* ---------- state ---------- */
+const state = {
+  companyName: "Soup",
+  items: defaultItems(),
+  serviceLevel: 95,
+  policy: "continuous",
+  reviewDays: 14,
+  category: "All",
+  query: "",
+  selectedId: null,
+  showSetup: true,
+};
+state.selectedId = state.items[0].id;
+let chartInstance = null;
+
+/* ---------- computation ---------- */
+function computeAll(){
+  const z = inverseNormalCDF(state.serviceLevel/100);
+  const withMetrics = state.items.map(it=>{
+    const D = Math.max(0, Number(it.annualDemand)||0);
+    const S = Math.max(0.01, Number(it.orderingCost)||0);
+    const H = Math.max(0.001, Number(it.carryingCost)||0);
+    const LT = Math.max(0, Number(it.leadTime)||0);
+    const sigma = Math.max(0, Number(it.demandStdDev)||0);
+    const avgDaily = D/365;
+    const protInterval = LT + (state.policy==="periodic" ? (Number(state.reviewDays)||0) : 0);
+    const sigmaProt = sigma*Math.sqrt(protInterval||0);
+    const safetyStock = Math.max(0, z*sigmaProt);
+    const rop = avgDaily*protInterval + safetyStock;
+    const eoq = Math.sqrt((2*D*S)/H);
+    const costAtEOQ = eoq>0 ? (D/eoq)*S + (eoq/2)*H : 0;
+    const q2 = Math.max(1, Number(it.currentOrderQty)||1);
+    const costAtCurrent = (D/q2)*S + (q2/2)*H;
+    const annualValue = D*(Number(it.unitCost)||0);
+    const onHand = Number(it.currentStock)||0;
+    let status = "green";
+    if(onHand<=safetyStock) status="red";
+    else if(onHand<=rop) status="yellow";
+    const gaugeMax = Math.max(onHand, rop, safetyStock, eoq)*1.15 || 1;
+    return {...it, D,S,H,LT, avgDaily, protInterval, safetyStock, rop, eoq, costAtEOQ, costAtCurrent, annualValue, status, gaugeMax};
+  });
+  const sortedByValue = [...withMetrics].sort((a,b)=>b.annualValue-a.annualValue);
+  const totalValue = sortedByValue.reduce((s,i)=>s+i.annualValue,0) || 1;
+  let cum=0;
+  const withAbc = sortedByValue.map(it=>{
+    cum += it.annualValue;
+    const cumPct = (cum/totalValue)*100;
+    const cls = cumPct<=80 ? "A" : cumPct<=95 ? "B" : "C";
+    return {...it, cumPct, valuePct:(it.annualValue/totalValue)*100, abc:cls};
+  });
+  const byId = new Map(withAbc.map(i=>[i.id,i]));
+  return state.items.map(it=>byId.get(it.id));
+}
+
+function statusColor(s){ return s==="red"?C.red : s==="yellow"?C.amber : C.teal; }
+function statusBg(s){ return s==="red"?C.redDim : s==="yellow"?C.amberDim : C.tealDim; }
+function statusLabel(s){ return s==="red"?"Below safety stock" : s==="yellow"?"Reorder now" : "Healthy"; }
+
+/* ---------- rendering ---------- */
+function renderShell(){
+  const app = document.getElementById("app");
+  app.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:16px;
+                border-bottom:2px solid var(--borderLt);padding-bottom:18px;margin-bottom:22px;">
+      <div>
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.18em;color:var(--amber);margin-bottom:6px;">
+          INVENTORY CONTROL — SKU MANIFEST
+        </div>
+        <input id="companyInput" value="${escapeAttr(state.companyName)}" style="background:transparent;border:none;color:var(--text);
+          font-family:'Oswald',sans-serif;font-weight:600;font-size:34px;letter-spacing:.01em;text-transform:uppercase;padding:0;min-width:260px;" />
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <div class="chip">
+          <div class="chip-label">Service level</div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <input id="serviceLevelInput" type="range" min="50" max="99.9" step="0.1" value="${state.serviceLevel}" style="width:100px;" />
+            <span id="serviceLevelOut" style="font-family:'IBM Plex Mono',monospace;font-size:13px;color:var(--amber);min-width:42px;display:inline-block;">${fmt(state.serviceLevel,1)}%</span>
+          </div>
+        </div>
+        <div class="chip">
+          <div class="chip-label">Review policy</div>
+          <div style="display:flex;gap:4px;">
+            <button id="btnContinuous" style="border-radius:5px;padding:5px 10px;font-size:11px;font-weight:600;text-transform:capitalize;">Continuous</button>
+            <button id="btnPeriodic" style="border-radius:5px;padding:5px 10px;font-size:11px;font-weight:600;text-transform:capitalize;">Periodic</button>
+          </div>
+        </div>
+        <div class="chip" id="reviewDaysChip" style="display:${state.policy==="periodic"?"block":"none"};">
+          <div class="chip-label">Review interval (days)</div>
+          <input id="reviewDaysInput" type="number" class="input-std" value="${state.reviewDays}" style="width:60px;" />
+        </div>
+      </div>
+    </div>
+
+    <div id="kpiGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:22px;"></div>
+
+    <div style="margin-bottom:26px;">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+        <div><span class="section-title">Reorder alerts</span><span class="section-eyebrow" id="alertsEyebrow"></span></div>
+      </div>
+      <div id="alertsBody" style="display:flex;flex-direction:column;gap:6px;"></div>
+    </div>
+
+    <div style="margin-bottom:26px;">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+        <div><span class="section-title">ABC classification</span><span class="section-eyebrow">by annual consumption value</span></div>
+      </div>
+      <div id="abcBody" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:12px;"></div>
+    </div>
+
+    <div style="margin-bottom:26px;">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+        <div><span class="section-title">Item setup</span><span class="section-eyebrow">editable inputs</span></div>
+        <button id="toggleSetupBtn" class="ghost-btn">Collapse ${ICONS.chevron}</button>
+      </div>
+      <div id="setupWrap">
+        <div style="overflow-x:auto;border:1px solid var(--border);border-radius:8px;">
+          <table style="min-width:1120px;">
+            <thead><tr id="setupHeadRow"></tr></thead>
+            <tbody id="setupBody"></tbody>
+          </table>
+        </div>
+        <button id="addItemBtn" class="ghost-btn" style="margin-top:10px;">${ICONS.plus} Add item</button>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:26px 0 10px;">
+      <div style="position:relative;">
+        <span style="position:absolute;left:9px;top:9px;color:var(--faint);">${ICONS.search}</span>
+        <input id="searchInput" placeholder="Search item or SKU..." value="${escapeAttr(state.query)}" class="input-std" style="width:210px;padding-left:28px;" />
+      </div>
+      <select id="categorySelect" class="input-std" style="width:160px;"></select>
+      <span id="filterCount" style="font-size:12px;color:var(--faint);"></span>
+    </div>
+
+    <div style="margin-bottom:26px;">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+        <div><span class="section-title">Calculated metrics</span><span class="section-eyebrow">EOQ, reorder point, safety stock, cost</span></div>
+      </div>
+      <div style="overflow-x:auto;border:1px solid var(--border);border-radius:8px;">
+        <table style="min-width:1180px;">
+          <thead><tr>
+            <th>Status</th><th>Item</th><th>Stock level</th><th>EOQ</th><th>ROP</th><th>Safety stock</th>
+            <th>ABC</th><th>Cost @ EOQ</th><th>Cost @ current Q</th><th>Delta savings</th>
+          </tr></thead>
+          <tbody id="metricsBody"></tbody>
+        </table>
+      </div>
+      <div style="display:flex;gap:16px;margin-top:10px;font-size:11px;color:var(--mut);flex-wrap:wrap;">
+        <span class="legend-dot"><span class="sw" style="background:${C.teal};"></span>Healthy — above reorder point</span>
+        <span class="legend-dot"><span class="sw" style="background:${C.amber};"></span>At/below reorder point — reorder now</span>
+        <span class="legend-dot"><span class="sw" style="background:${C.red};"></span>At/below safety stock — critical</span>
+      </div>
+    </div>
+
+    <div style="margin-bottom:26px;">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+        <div><span class="section-title">Ordering vs. carrying cost curve</span><span class="section-eyebrow" id="chartEyebrow"></span></div>
+      </div>
+      <div style="background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:18px 12px 6px;">
+        <div style="position:relative;height:340px;">
+          <canvas id="costChart" role="img" aria-label="Line chart of ordering cost, carrying cost and total cost versus order quantity, with the economic order quantity marked at the minimum of the total cost curve."></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:30px;font-size:11px;color:var(--faint);border-top:1px solid var(--border);padding-top:14px;">
+      EOQ = sqrt(2DS/H) &middot; Reorder point = (avg. daily demand &times; protection interval) + safety stock &middot;
+      Safety stock = Z &times; sigma_demand &times; sqrt(protection interval), Z derived from the service level above.
+      <span id="periodicNote"></span>
+    </div>
+  `;
+
+  document.getElementById("companyInput").addEventListener("input", e=>{ state.companyName = e.target.value; });
+  document.getElementById("serviceLevelInput").addEventListener("input", e=>{
+    state.serviceLevel = +e.target.value;
+    document.getElementById("serviceLevelOut").textContent = fmt(state.serviceLevel,1)+"%";
+    renderComputed();
+  });
+  document.getElementById("btnContinuous").addEventListener("click", ()=>{ state.policy="continuous"; syncPolicyButtons(); renderComputed(); });
+  document.getElementById("btnPeriodic").addEventListener("click", ()=>{ state.policy="periodic"; syncPolicyButtons(); renderComputed(); });
+  document.getElementById("reviewDaysInput").addEventListener("input", e=>{ state.reviewDays = +e.target.value; renderComputed(); });
+  document.getElementById("toggleSetupBtn").addEventListener("click", ()=>{
+    state.showSetup = !state.showSetup;
+    document.getElementById("setupWrap").style.display = state.showSetup ? "block" : "none";
+    document.getElementById("toggleSetupBtn").innerHTML = (state.showSetup?"Collapse ":"Expand ") + ICONS.chevron;
+  });
+  document.getElementById("addItemBtn").addEventListener("click", ()=>{
+    const nid = uid();
+    state.items.push({id:nid, sku:"NEW-"+nid.slice(0,4).toUpperCase(), name:"New item", category:"Uncategorized",
+      annualDemand:1000, orderingCost:40, carryingCost:1, unitCost:5, currentStock:100, leadTime:10, currentOrderQty:200, demandStdDev:3});
+    state.selectedId = nid;
+    renderSetupTable();
+    renderComputed();
+  });
+  document.getElementById("searchInput").addEventListener("input", e=>{ state.query = e.target.value; renderMetricsAndFilters(); });
+  document.getElementById("categorySelect").addEventListener("change", e=>{ state.category = e.target.value; renderMetricsAndFilters(); });
+
+  syncPolicyButtons();
+  renderSetupTable();
+  renderComputed();
+}
+
+function syncPolicyButtons(){
+  const c = document.getElementById("btnContinuous");
+  const p = document.getElementById("btnPeriodic");
+  const on = {background:C.amber, color:"#241a08", border:"1px solid "+C.amber};
+  const off = {background:"transparent", color:C.mut, border:"1px solid "+C.borderLt};
+  Object.assign(c.style, state.policy==="continuous" ? on : off);
+  Object.assign(p.style, state.policy==="periodic" ? on : off);
+  document.getElementById("reviewDaysChip").style.display = state.policy==="periodic" ? "block" : "none";
+  document.getElementById("periodicNote").textContent = state.policy==="periodic"
+    ? " Periodic review adds the review interval to lead time in the protection interval." : "";
+}
+
+function escapeAttr(s){ return String(s).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;"); }
+
+function renderSetupTable(){
+  const headRow = document.getElementById("setupHeadRow");
+  headRow.innerHTML = FIELD_DEFS.map(f=>`<th style="min-width:${f.w}px;">${f.label}</th>`).join("") + `<th style="width:34px;"></th>`;
+
+  const body = document.getElementById("setupBody");
+  body.innerHTML = state.items.map((it,idx)=>`
+    <tr style="background:${idx%2? C.base : "transparent"};">
+      ${FIELD_DEFS.map(f=>`
+        <td>
+          <input class="tbl-in" type="${f.type}" ${f.step?`step="${f.step}"`:""} value="${escapeAttr(it[f.key])}"
+            data-id="${it.id}" data-key="${f.key}" data-type="${f.type}" />
+        </td>`).join("")}
+      <td style="text-align:center;">
+        <button class="removeBtn" data-id="${it.id}" style="background:none;border:none;color:${C.faint};padding:4px;">${ICONS.trash}</button>
+      </td>
+    </tr>
+  `).join("");
+
+  body.querySelectorAll("input").forEach(inp=>{
+    inp.addEventListener("input", e=>{
+      const id = e.target.getAttribute("data-id");
+      const key = e.target.getAttribute("data-key");
+      const type = e.target.getAttribute("data-type");
+      const val = type==="number" ? (e.target.value===""?"":+e.target.value) : e.target.value;
+      const item = state.items.find(i=>i.id===id);
+      if(item) item[key] = val;
+      renderComputed(true);
+    });
+  });
+  body.querySelectorAll(".removeBtn").forEach(btn=>{
+    btn.addEventListener("click", ()=>{
+      const id = btn.getAttribute("data-id");
+      state.items = state.items.filter(i=>i.id!==id);
+      if(state.selectedId===id) state.selectedId = state.items[0] ? state.items[0].id : null;
+      renderSetupTable();
+      renderComputed();
+    });
+  });
+}
+
+function renderComputed(skipCategoryRebuild){
+  const computed = computeAll();
+  renderKPIs(computed);
+  renderAlerts(computed);
+  renderABC(computed);
+  renderMetricsAndFilters(computed, skipCategoryRebuild);
+}
+
+function renderKPIs(computed){
+  const alerts = computed.filter(i=>i.status!=="green");
+  const totalInvValue = computed.reduce((s,i)=>s+i.currentStock*(Number(i.unitCost)||0),0);
+  const totalCurrentCost = computed.reduce((s,i)=>s+i.costAtCurrent,0);
+  const totalEOQCost = computed.reduce((s,i)=>s+i.costAtEOQ,0);
+  const cards = [
+    {icon:ICONS.boxes, label:"SKUs tracked", value:fmt(computed.length)},
+    {icon:ICONS.alert, label:"Due for reorder", value:fmt(alerts.length), accent: alerts.length?C.amber:C.teal},
+    {icon:ICONS.dollar, label:"On-hand inventory value", value:fmtC(totalInvValue)},
+    {icon:ICONS.trend, label:"Annual cost — current policy", value:fmtC(totalCurrentCost)},
+    {icon:ICONS.gauge, label:"Annual cost — at EOQ", value:fmtC(totalEOQCost), accent:C.teal},
+    {icon:ICONS.truck, label:"Potential annual savings", value:fmtC(Math.max(0,totalCurrentCost-totalEOQCost)), accent:C.amber},
+  ];
+  document.getElementById("kpiGrid").innerHTML = cards.map(c=>`
+    <div class="kpi-card">
+      <div class="kpi-label">${c.icon} ${c.label}</div>
+      <div class="kpi-value" style="color:${c.accent||C.text};">${c.value}</div>
+    </div>`).join("");
+}
+
+function renderAlerts(computed){
+  const alerts = computed.filter(i=>i.status!=="green").sort((a,b)=>(a.status==="red"?-1:1)-(b.status==="red"?-1:1));
+  document.getElementById("alertsEyebrow").textContent = `${alerts.length} item${alerts.length===1?"":"s"} need attention`;
+  const body = document.getElementById("alertsBody");
+  if(alerts.length===0){
+    body.innerHTML = `<div style="color:${C.mut};font-size:13px;padding:6px 2px;">All items are above their reorder point.</div>`;
+    return;
+  }
+  body.innerHTML = alerts.map(a=>`
+    <div class="alert-row" style="border-left:3px solid ${statusColor(a.status)};">
+      <span style="color:${statusColor(a.status)};flex-shrink:0;">${ICONS.alert}</span>
+      <div style="min-width:170px;flex:1 1 220px;">
+        <div style="font-size:13px;font-weight:600;">${escapeAttr(a.name)}</div>
+        <div style="font-size:11px;color:${C.mut};font-family:'IBM Plex Mono',monospace;">${escapeAttr(a.sku)} &middot; ${escapeAttr(a.category)}</div>
+      </div>
+      <div class="mini-stat"><div class="lbl">On hand</div><div class="val">${fmt(a.currentStock)}</div></div>
+      <div class="mini-stat"><div class="lbl">ROP</div><div class="val">${fmt(Math.round(a.rop))}</div></div>
+      <div class="mini-stat"><div class="lbl">Safety stock</div><div class="val">${fmt(Math.round(a.safetyStock))}</div></div>
+      <div class="mini-stat"><div class="lbl">Suggested order (EOQ)</div><div class="val" style="color:${C.amber};">${fmt(Math.round(a.eoq))}</div></div>
+      <span style="margin-left:auto;font-size:11px;font-weight:600;color:${statusColor(a.status)};background:${statusBg(a.status)};
+        padding:3px 9px;border-radius:4px;text-transform:uppercase;letter-spacing:.04em;">${statusLabel(a.status)}</span>
+    </div>
+  `).join("");
+}
+
+function renderABC(computed){
+  const abcCounts = {A:0,B:0,C:0}, abcValue = {A:0,B:0,C:0};
+  computed.forEach(i=>{ abcCounts[i.abc]++; abcValue[i.abc]+=i.valuePct; });
+  document.getElementById("abcBody").innerHTML = ["A","B","C"].map(k=>`
+    <div class="abc-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <span style="font-family:'Oswald',sans-serif;font-size:20px;font-weight:600;color:${k==="A"?C.amber:k==="B"?C.blue:C.mut};">Class ${k}</span>
+        <span style="font-size:11px;color:${C.mut};">${abcCounts[k]} SKU${abcCounts[k]===1?"":"s"}</span>
+      </div>
+      <div style="height:6px;background:${C.border};border-radius:3px;overflow:hidden;margin-bottom:6px;">
+        <div style="height:100%;width:${abcValue[k]}%;background:${k==="A"?C.amber:k==="B"?C.blue:C.faint};"></div>
+      </div>
+      <div style="font-size:12px;color:${C.mut};">${fmt(abcValue[k],1)}% of annual consumption value</div>
+    </div>`).join("");
+}
+
+function renderMetricsAndFilters(computedIn, skipCategoryRebuild){
+  const computed = computedIn || computeAll();
+
+  if(!skipCategoryRebuild){
+    const categories = ["All", ...Array.from(new Set(state.items.map(i=>i.category).filter(Boolean)))];
+    const sel = document.getElementById("categorySelect");
+    sel.innerHTML = categories.map(c=>`<option value="${escapeAttr(c)}" ${c===state.category?"selected":""}>${escapeAttr(c)}</option>`).join("");
+  }
+
+  const filtered = computed.filter(it=>{
+    const catOk = state.category==="All" || it.category===state.category;
+    const q = state.query.trim().toLowerCase();
+    const qOk = !q || it.name.toLowerCase().includes(q) || it.sku.toLowerCase().includes(q);
+    return catOk && qOk;
+  });
+  document.getElementById("filterCount").textContent = `${filtered.length} of ${computed.length} items shown`;
+
+  const body = document.getElementById("metricsBody");
+  body.innerHTML = filtered.map((it,idx)=>{
+    const savings = it.costAtCurrent - it.costAtEOQ;
+    const savColor = savings>0.01 ? C.teal : savings<-0.01 ? C.red : C.mut;
+    return `
+    <tr class="metricRow" data-id="${it.id}" style="background:${it.id===state.selectedId? "#2A2313" : idx%2? C.base : "transparent"};cursor:pointer;">
+      <td><span class="status-dot" style="background:${statusColor(it.status)};"></span></td>
+      <td>
+        <div style="font-weight:600;font-size:12.5px;">${escapeAttr(it.name)}</div>
+        <div style="font-size:10.5px;color:${C.mut};font-family:'IBM Plex Mono',monospace;">${escapeAttr(it.sku)} &middot; ${escapeAttr(it.category)}</div>
+      </td>
+      <td style="min-width:150px;">${gaugeSVG(it.currentStock, it.rop, it.safetyStock, it.gaugeMax, statusColor(it.status))}</td>
+      <td class="mono">${fmt(Math.round(it.eoq))}</td>
+      <td class="mono">${fmt(Math.round(it.rop))}</td>
+      <td class="mono">${fmt(Math.round(it.safetyStock))}</td>
+      <td><span style="font-size:11px;font-weight:700;color:${it.abc==="A"?C.amber:it.abc==="B"?C.blue:C.mut};
+            border:1px solid ${it.abc==="A"?C.amber:it.abc==="B"?C.blue:C.faint};border-radius:4px;padding:1px 7px;">${it.abc}</span></td>
+      <td class="mono">${fmtC(it.costAtEOQ)}</td>
+      <td class="mono">${fmtC(it.costAtCurrent)}</td>
+      <td class="mono" style="color:${savColor};">${savings>0.01?"-":""}${fmtC(Math.abs(savings))}</td>
+    </tr>`;
+  }).join("");
+
+  body.querySelectorAll(".metricRow").forEach(row=>{
+    row.addEventListener("click", ()=>{
+      state.selectedId = row.getAttribute("data-id");
+      renderMetricsAndFilters(computed, true);
+      renderChart(computed);
+    });
+  });
+
+  const eyebrowItem = computed.find(i=>i.id===state.selectedId) || computed[0];
+  document.getElementById("chartEyebrow").textContent = eyebrowItem ? `${eyebrowItem.name} (${eyebrowItem.sku}) — click a row above to change` : "";
+  renderChart(computed);
+}
+
+function gaugeSVG(value, rop, safety, max, color){
+  const w=130, h=14;
+  const pct = n => Math.max(0, Math.min(1, n/(max||1))) * w;
+  return `<svg width="${w}" height="${h+4}" style="display:block;">
+    <rect x="0" y="3" width="${w}" height="8" rx="2" fill="${C.border}"></rect>
+    <rect x="0" y="3" width="${pct(value)}" height="8" rx="2" fill="${color}"></rect>
+    <line x1="${pct(safety)}" x2="${pct(safety)}" y1="0" y2="${h+2}" stroke="${C.red}" stroke-width="1.5"></line>
+    <line x1="${pct(rop)}" x2="${pct(rop)}" y1="0" y2="${h+2}" stroke="${C.amber}" stroke-width="1.5"></line>
+  </svg>`;
+}
+
+/* ---------- chart ---------- */
+const eoqLinePlugin = {
+  id: "eoqLine",
+  afterDatasetsDraw(chart){
+    const idx = chart.$eoqIndex;
+    if(idx==null) return;
+    const meta = chart.getDatasetMeta(2);
+    const point = meta && meta.data[idx];
+    if(!point) return;
+    const {ctx, chartArea} = chart;
+    ctx.save();
+    ctx.strokeStyle = C.text;
+    ctx.setLineDash([4,3]);
+    ctx.beginPath();
+    ctx.moveTo(point.x, chartArea.top);
+    ctx.lineTo(point.x, chartArea.bottom);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = C.text;
+    ctx.font = "11px Inter, sans-serif";
+    ctx.fillText("EOQ = " + chart.$eoqLabel, Math.min(point.x+6, chartArea.right-70), chartArea.top+12);
+    ctx.beginPath();
+    ctx.arc(point.x, point.y, 5, 0, Math.PI*2);
+    ctx.fillStyle = C.teal;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = C.base;
+    ctx.stroke();
+    ctx.restore();
+  }
+};
+
+function renderChart(computed){
+  const item = computed.find(i=>i.id===state.selectedId) || computed[0];
+  const canvas = document.getElementById("costChart");
+  if(chartInstance){ chartInstance.destroy(); chartInstance = null; }
+  if(!item || !(item.eoq>0)) return;
+
+  const factors = [];
+  for(let f=0.15; f<=3.05; f+=0.1) factors.push(+f.toFixed(2));
+  if(!factors.includes(1.0)) factors.push(1.0);
+  factors.sort((a,b)=>a-b);
+
+  const labels = [], ordering = [], carrying = [], total = [];
+  let eoqIndex = 0;
+  factors.forEach((f,idx)=>{
+    const q = item.eoq*f;
+    const o = (item.D/q)*item.S;
+    const c = (q/2)*item.H;
+    labels.push(Math.round(q));
+    ordering.push(+o.toFixed(2));
+    carrying.push(+c.toFixed(2));
+    total.push(+(o+c).toFixed(2));
+    if(Math.abs(f-1.0)<0.001) eoqIndex = idx;
+  });
+
+  chartInstance = new Chart(canvas, {
+    type: "line",
+    data: {
+      labels,
+      datasets: [
+        {label:"Ordering cost", data:ordering, borderColor:C.blue, backgroundColor:C.blue, borderWidth:2, pointRadius:0, tension:0.25},
+        {label:"Carrying cost", data:carrying, borderColor:C.amber, backgroundColor:C.amber, borderWidth:2, pointRadius:0, tension:0.25},
+        {label:"Total cost", data:total, borderColor:C.teal, backgroundColor:C.teal, borderWidth:2.5, pointRadius:0, tension:0.25},
+      ]
+    },
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      interaction:{mode:"index", intersect:false},
+      scales:{
+        x:{ title:{display:true, text:"Order quantity (units)", color:C.mut, font:{size:11}},
+            ticks:{color:C.mut, font:{size:10}, maxRotation:0, autoSkip:true, maxTicksLimit:10},
+            grid:{color:C.border} },
+        y:{ title:{display:true, text:"Annual cost ($)", color:C.mut, font:{size:11}},
+            ticks:{color:C.mut, font:{size:10}, callback:v=>"$"+v},
+            grid:{color:C.border} }
+      },
+      plugins:{
+        legend:{ labels:{color:C.text, font:{size:12}, boxWidth:12} },
+        tooltip:{ backgroundColor:C.panel, borderColor:C.borderLt, borderWidth:1, titleColor:C.text, bodyColor:C.text,
+          callbacks:{
+            title: ctx => "Q = " + fmt(+ctx[0].label) + " units",
+            label: ctx => ctx.dataset.label + ": " + fmtC(ctx.parsed.y)
+          }
+        }
+      }
+    },
+    plugins:[eoqLinePlugin]
+  });
+  chartInstance.$eoqIndex = eoqIndex;
+  chartInstance.$eoqLabel = fmt(Math.round(item.eoq));
+}
+
+renderShell();
+</script>
+</body>
+</html>
